@@ -1,0 +1,25 @@
+[package]
+name = "pearhub-launcher"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+name = "pearhub_launcher_lib"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+md5 = "0.7"
+sysinfo = "0.33"
+tempfile = "3"
+walkdir = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+futures-util = "0.3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha1 = "0.10"

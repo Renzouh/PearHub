@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="PearHub Logo">
+  <title>PearHub</title>
+  <!-- Tilted minimalist top leaf -->
+  <path
+    fill="#76C945"
+    d="M32.4 15.2C32.4 9.8 36.7 5.2 42.6 4.4C43.1 9.9 38.9 15.1 32.4 15.2Z"
+  />
+  <!-- Minimalist bitten pear silhouette (right-side circular bite) -->
+  <path
+    fill="#76C945"
+    d="M31.6 17.4C26.4 17.4 23.6 21.1 22.8 25.8C22.1 29.7 19.6 32.5 17.2 35.8C14.2 39.9 13.6 46.1 16.4 51.3C19.1 56.2 24.1 59.4 29.2 58.6C30.4 58.4 31.2 57.6 32.1 57.6C33.0 57.6 33.8 58.4 35.0 58.6C40.1 59.4 45.2 56.1 47.9 51.0C49.0 48.9 49.6 46.6 49.7 44.3C44.4 43.3 40.6 38.7 40.9 33.2C41.1 28.9 44.0 25.3 47.8 23.9C46.0 21.2 43.5 19.8 40.8 19.4C38.6 19.1 36.2 17.4 31.6 17.4Z"
+  />
+</svg>

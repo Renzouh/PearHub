@@ -1,0 +1,147 @@
+import java.util.jar.JarFile
+import java.security.MessageDigest
+plugins { id 'java' }
+version = '1.0.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(8)
+repositories {
+    mavenCentral()
+    maven { url = 'https://libraries.minecraft.net/'; metadataSources { artifact() } }
+}
+configurations { specialSource }
+def vanilla = file("$System.env.APPDATA/.minecraft/versions/1.7.10/1.7.10.jar")
+if (!vanilla.exists()) vanilla = file('build/vanilla.jar')
+def mapped = file('build/vanilla-mcp.jar')
+def mappings = file('build/mappings')
+def cache = file("${System.getProperty('user.home')}/.gradle/caches/minecraft/de/oceanlabs/mcp/mcp_stable/12")
+dependencies {
+    specialSource 'net.md-5:SpecialSource:1.11.4'
+    compileOnly files(mapped)
+    ['net.minecraft:launchwrapper:1.12','org.ow2.asm:asm-debug-all:5.0.3',
+     'org.lwjgl.lwjgl:lwjgl:2.9.1','org.lwjgl.lwjgl:lwjgl_util:2.9.1','net.java.jinput:jinput:2.0.5',
+     'io.netty:netty-all:4.0.10.Final','com.google.code.gson:gson:2.2.4','com.google.guava:guava:15.0',
+     'com.mojang:authlib:1.5.21','org.apache.logging.log4j:log4j-api:2.0-beta9',
+     'org.apache.logging.log4j:log4j-core:2.0-beta9','org.apache.commons:commons-lang3:3.1',
+     'commons-io:commons-io:2.4','commons-codec:commons-codec:1.9','org.apache.commons:commons-compress:1.8.1',
+     'net.sf.jopt-simple:jopt-simple:4.5','java3d:vecmath:1.3.1','net.sf.trove4j:trove4j:3.0.3',
+     'com.ibm.icu:icu4j-core-mojang:51.2','com.paulscode:codecjorbis:20101023',
+     'com.paulscode:codecwav:20101023','com.paulscode:libraryjavasound:20101123',
+     'com.paulscode:librarylwjglopenal:20100824','com.paulscode:soundsystem:20120107'
+    ].each { dep -> compileOnly(dep) { transitive = false } }
+}
+tasks.register('prepareMappings') {
+    inputs.files(['joined.srg','methods.csv','fields.csv'].collect { new File(cache,it) })
+    outputs.dir mappings
+    doLast {
+        def names = [:]
+        ['methods','fields'].each { table ->
+            new File(cache,table+'.csv').eachLine { line ->
+                def pair = line.split(',',3)
+                names[pair[0]] = pair[1]
+            }
+        }
+        new File(mappings,'notch-to-mcp.srg').withWriter { forward ->
+            new File(mappings,'mcp-to-notch.srg').withWriter { reverse ->
+                new File(cache,'joined.srg').eachLine { line ->
+                    def parts = line.tokenize()
+                    if (parts[0] in ['CL:','FD:','MD:']) {
+                        int mid = parts[0]=='MD:' ? 3 : 2
+                        if (parts[mid].startsWith('net/minecraft/')) {
+                            def from = parts[1..<mid].join(' ')
+                            def to = parts[mid..-1].join(' ').replaceAll(/(func|field)_\w+/) { full, prefix -> names[full] ?: full }
+                            forward.println "${parts[0]} $from $to"
+                            reverse.println "${parts[0]} $to $from"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+def remap = { taskName, source, dest, direction ->
+    tasks.register(taskName, JavaExec) {
+        dependsOn 'prepareMappings'
+        mainClass = 'net.md_5.specialsource.SpecialSource'
+        classpath = configurations.specialSource
+        def srg = new File(mappings,direction+'.srg')
+        inputs.files source,srg
+        outputs.file dest
+        args '-i',source,'-o',dest,'-m',srg
+    }
+}
+if (vanilla == file('build/vanilla.jar')) {
+    tasks.register('downloadClient') {
+        outputs.file vanilla
+        doLast {
+            new URL('https://launcher.mojang.com/v1/objects/e80d9b3bf5085002218d4be59e668bac718abbc6/client.jar').withInputStream { vanilla.bytes = it.bytes }
+        }
+    }
+}
+remap('mapClient',vanilla,mapped,'notch-to-mcp').configure {
+    if (tasks.findByName('downloadClient')) dependsOn 'downloadClient'
+    doFirst {
+        assert MessageDigest.getInstance('SHA-1').digest(vanilla.bytes).encodeHex().toString() == 'e80d9b3bf5085002218d4be59e668bac718abbc6'
+    }
+}
+compileJava { dependsOn 'mapClient'; options.encoding = 'UTF-8' }
+jar {
+    archiveClassifier = 'dev'
+    manifest { attributes 'TweakClass':'com.pearhub.loader.PearHubTweaker','TweakOrder':'0' }
+}
+remap('reobfJar',jar.archiveFile.get().asFile,file("build/libs/pearhub-client-${version}.jar"),'mcp-to-notch').configure {
+    dependsOn jar
+    classpath += sourceSets.main.compileClasspath + files(jar.archiveFile)
+    args '--live'
+}
+assemble.dependsOn 'reobfJar'
+
+    
+// Exercise both namespaces independently of optional UI sources.
+def hookClasses = tasks.register('compileHooks', JavaCompile) {
+    dependsOn 'mapClient'
+    source = sourceSets.main.java.matching { include 'com/pearhub/core/**','com/pearhub/loader/**' }
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('hooks')
+    options.encoding = 'UTF-8'
+}
+tasks.register('verifyHooks') {
+    dependsOn hookClasses
+    doLast {
+        def cp = files(hookClasses.get().destinationDirectory) + configurations.compileClasspath
+        new URLClassLoader(cp.files.collect { it.toURI().toURL() } as URL[], (ClassLoader)null).withCloseable { loader ->
+            def transformer = loader.loadClass('com.pearhub.loader.PearHubTransformer').newInstance()
+            def reader = loader.loadClass('org.objectweb.asm.ClassReader')
+            def tree = loader.loadClass('org.objectweb.asm.tree.ClassNode')
+            def parse = { bytes ->
+                def node = tree.newInstance()
+                reader.newInstance([bytes] as Object[]).accept(node,0)
+                node
+            }
+            def rows = new File(mappings,'notch-to-mcp.srg').readLines().findAll {
+                it ==~ /^MD: (bao|bbv|sv|ej|blm|bkn|bma|blt|boh)\/.*\/(startGame|runTick|runGameLoop|clickMouse|renderGameOverlay|getLook|dispatchPacket|channelActive|renderBlockByRenderType|addEffect|updateRenderers|renderSky|setupFog|doRender) .*/ && !it.contains('(Lsa;')
+            }
+            assert rows.size()==14
+            [vanilla,mapped].eachWithIndex { input,index ->
+                new JarFile(input).withCloseable { archive ->
+                    def hooks = [] as Set
+                    rows.groupBy { it.tokenize()[1+2*index].replaceFirst('/[^/]+$', '') }.each { owner, methods ->
+                        def original = archive.getInputStream(archive.getJarEntry(owner+'.class')).bytes
+                        def node = parse(transformer.transform(owner,owner,original))
+                        methods.each { row ->
+                            def parts = row.tokenize()
+                            def name = parts[1+2*index].tokenize('/').last()
+                            def method = node.methods.find { it.name == name && it.desc == parts[2+2*index] }
+                            assert method != null
+                            assert method.instructions.toArray().any { it.opcode==184 && it.owner=='com/pearhub/core/PearHubRuntimeHooks' }
+                        }
+                        node.methods.each { method ->
+                            method.instructions.toArray().findAll { it.opcode==184 && it.owner=='com/pearhub/core/PearHubRuntimeHooks' }.each { hooks << it.name }
+                        }
+                    }
+                    assert hooks.size()==18 : hooks
+                    println "Verified 14 methods and 18 hooks on $input.name"
+                }
+            }
+        }
+    }
+}
+check.dependsOn 'verifyHooks'

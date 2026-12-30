@@ -1,0 +1,44 @@
+# Launcher build & dependencies
+pearhub-launcher/src-tauri/target/
+pearhub-launcher/node_modules/
+pearhub-launcher/dist/
+
+# Java / Gradle build outputs & local run directory
+**/build/
+**/.gradle/
+**/*.class
+**/*.jar
+!pearhub-client/gradle/wrapper/gradle-wrapper.jar
+pearhub-client/run/
+**/run/
+
+# Native libraries & installers
+**/*.dll
+**/*.so
+**/*.dylib
+**/*.jnilib
+**/*.exe
+**/*.msi
+**/*.nsis
+
+# Secrets, tokens & local launcher state
+*.env
+.env
+.env.*
+*.key
+*.pfx
+*.p12
+*.pem
+accounts.json
+microsoft_client_id.txt
+launcher_config.json
+commandPreview.json
+gameDir.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.iml
+*.log
